@@ -1,0 +1,25 @@
+{
+	"name": "lwangdu/privacy-policy-terms-of-use",
+	"description": "Editable privacy and terms pages with a compact optional-cookie consent banner for WordPress.",
+	"type": "wordpress-plugin",
+	"license": "GPL-2.0-or-later",
+	"require-dev": {
+		"dealerdirect/phpcodesniffer-composer-installer": "^1.0",
+		"wp-coding-standards/wpcs": "^3.2"
+	},
+	"config": {
+		"allow-plugins": {
+			"dealerdirect/phpcodesniffer-composer-installer": true
+		}
+	},
+	"scripts": {
+		"lint:php": "find . -path './vendor' -prune -o -path './.git' -prune -o -name '*.php' -print -exec php -l {} \\;",
+		"lint:js": "node --check assets/js/consent.js && node --check assets/js/admin.js && node --check assets/js/block.js",
+		"phpcs": "phpcs --standard=phpcs.xml.dist",
+		"check": [
+			"@lint:php",
+			"@lint:js",
+			"@phpcs"
+		]
+	}
+}

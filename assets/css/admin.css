@@ -1,0 +1,126 @@
+.pptu-design-grid {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 1rem 1.5rem;
+}
+
+.pptu-design-grid label,
+.pptu-inline-field {
+	align-items: center;
+	display: inline-flex;
+	gap: 0.45rem;
+}
+
+.pptu-inline-field {
+	margin: 0 1rem 0.5rem 0;
+}
+
+.pptu-services-table {
+	max-width: 42rem;
+}
+
+.pptu-cookie-editor {
+	max-width: 80rem;
+}
+
+.pptu-cookie-editor table {
+	table-layout: fixed;
+}
+
+.pptu-cookie-editor th:nth-child(1),
+.pptu-cookie-editor th:nth-child(2) {
+	width: 20%;
+}
+
+.pptu-cookie-editor th:nth-child(3) {
+	width: 50%;
+}
+
+.pptu-cookie-editor th:nth-child(4) {
+	width: 10%;
+}
+
+.pptu-cookie-row label,
+.pptu-cookie-row label span {
+	display: block;
+}
+
+.pptu-cookie-row label {
+	margin-bottom: 0.6rem;
+}
+
+.pptu-cookie-row label span {
+	font-weight: 600;
+	margin-bottom: 0.2rem;
+}
+
+.pptu-cookie-row input,
+.pptu-cookie-row select,
+.pptu-cookie-row textarea {
+	max-width: 100%;
+	width: 100%;
+}
+
+.pptu-admin-panel {
+	max-width: 70rem;
+}
+
+@media (max-width: 782px) {
+	.pptu-cookie-editor table,
+	.pptu-cookie-editor tbody,
+	.pptu-cookie-editor tr,
+	.pptu-cookie-editor td {
+		display: block;
+	}
+
+	.pptu-cookie-editor thead {
+		display: none;
+	}
+
+	.pptu-cookie-row {
+		margin-bottom: 1rem;
+	}
+}
+
+.pptu-dashboard .pptu-admin-panel {
+	background: white;
+	border: 1px solid #c3c4c7;
+	border-top: 3px solid #003660;
+	padding: clamp(12px, 2vw, 28px);
+	margin-top: 12px;
+	max-width: 80rem;
+}
+
+.pptu-dashboard .nav-tab-wrapper {
+	overflow: auto;
+}
+
+.pptu-dashboard .nav-tab-active {
+	color: #003660;
+	background: white;
+}
+
+#pptu-preview {
+	display: flex;
+	justify-content: flex-end;
+	background: #edf1f5;
+	padding: 12px;
+	min-height: 15rem;
+}
+
+#pptu-preview .pptu-banner {
+	position: static;
+	transform: none;
+	width: 100%;
+	z-index: auto;
+}
+
+#pptu-preview span {
+	box-sizing: border-box;
+	text-align: center;
+}
+
+#pptu_registry_section > table > tbody > tr > :is(th, td) {
+	display: block;
+	width: auto;
+}

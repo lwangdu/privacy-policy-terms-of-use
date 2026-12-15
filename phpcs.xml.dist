@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<ruleset name="Privacy Policy Terms of Use">
+	<description>WordPress Coding Standards for the Privacy Policy &amp; Terms of Use plugin.</description>
+	<file>.</file>
+	<arg name="extensions" value="php"/>
+	<exclude-pattern>vendor/*</exclude-pattern>
+	<rule ref="WordPress-Core"/>
+</ruleset>
