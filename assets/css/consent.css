@@ -315,3 +315,31 @@
 		flex: none;
 	}
 }
+
+.pptu-details,
+#pptu-california {
+	min-width: 0;
+	overflow-wrap: anywhere;
+	margin-block: 1rem;
+}
+
+.pptu-details summary,
+#pptu-california label {
+	cursor: pointer;
+	padding-block: 0.625rem;
+}
+
+#pptu-california label,
+.pptu-request label {
+	display: block;
+}
+
+.pptu-details dd {
+	margin-inline-start: 1rem;
+}
+
+.pptu-request :is(input, select, button) {
+	max-width: 100%;
+	margin-block: 0.5rem;
+	min-height: 44px;
+}

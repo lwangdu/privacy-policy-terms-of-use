@@ -21,7 +21,17 @@ The starter text is not legal advice. Site owners must review their actual data 
 - Retains a manual API for categorizing additional external WordPress scripts.
 - Retains edited policy pages when the plugin is uninstalled.
 
-## Version 1.2.0
+## Version 1.3.0
+
+Under **Settings > Privacy & Terms**, check Privacy review for draft pages, disabled controls, unclassified cookies and scans with failures or older than 30 days. Use the regional guidance to update existing drafts manually. Review all purposes, recipients, retention periods, request channels and notices at collection.
+
+**Your Privacy Choices** lets visitors opt out of sale or sharing or limit sensitive information use. Either choice suppresses all managed optional categories in the current browser. With GPC enabled, the browser signal or the Sec-GPC header overrides grants. Preserve the header and respect Vary at every cache. Use the `pptu_gpc_opt_out` WordPress action for signaled front-end requests and the `pptu:consent` browser event for saved choices. Check the signal and saved preferences separately on subsequent requests. Integrate accounts, vendors and other processing yourself. This plugin cannot enforce restrictions outside the integrations it controls.
+
+Cookie details appear before consent. The browser stores the visitor’s decision in a cookie that includes the plugin version, configuration revision, source, GPC and restriction flags. This editable browser record expires with the cookie and provides no independent audit trail. Older grants without a matching revision require a new choice. Explicit restrictions persist across revisions until changed or expired. Update the policy version when policy text or processing changes. The revision does not hash external policy pages.
+
+To accept access and erasure requests, add `[pptu_privacy_request]` to a reviewed page, publish it and select it under Policy pages. Bypass page caching for the form. WordPress stores the email and request, sends a confirmation link and leaves fulfillment to administrators in **Tools**. Check delivery and arrange alternatives for corrections, authorized agents and other requests. The submission limit uses a 15-minute transient counter keyed by a salted address hash. Set appropriate retention for core requests and mail logs. Uninstall leaves WordPress requests intact.
+
+## Banner and inventory settings
 
 Settings now has five tabs. Under Consent banner, preview the base message, layout, position, colors and actions. Enter a WordPress locale such as es_ES and translated text, then save to add another locale. Blank fields inherit the base text. Clear the locale to remove a translation. The pptu_banner_text filter receives the resolved text, field key and locale. Other interface strings use WordPress translation catalogs.
 
@@ -79,7 +89,7 @@ Supported categories are `functional`, `analytics`, and `marketing`. The script 
 
 Important limitations:
 
-- Automatic blocking covers known external scripts registered through WordPress and known iframes in filtered post content. It cannot safely rewrite every arbitrary inline script, pixel, tag-manager payload, header/footer injection, or page-builder output.
+- Automatic blocking covers known external scripts registered through WordPress and recognized external scripts, inline signatures and iframes in filtered post, block and widget content. It cannot safely rewrite every arbitrary inline script, pixel, tag-manager payload, header/footer injection, or page-builder output.
 - Before and after scripts in the same WordPress script tag group run in order after consent. Separately printed code, including localization data, is outside that group.
 - Revoking previously granted consent reloads the page. The plugin cannot retroactively undo data already sent before revocation.
 - Full-page caches must not rewrite or remove the inert script attributes.
@@ -90,10 +100,10 @@ The browser dispatches a `pptu:consent` event after a visitor saves a choice. It
 
 ## Data handling
 
-The plugin does not create a custom table, send telemetry, or transmit consent records or scan results to a third party. The necessary `pptu_consent` cookie contains:
+The plugin does not create a custom table, send telemetry, or transmit consent records or scan results to a third party. The necessary `pptu_consent` cookie also contains the following information.
 
-- the configured policy version;
-- the visitor's Functional, Analytics, and Marketing choices;
+- the configured policy version
+- the visitor's Functional, Analytics, and Marketing choices
 - the time the choice was saved.
 
 Scanner results and the administrator-edited cookie inventory are site configuration stored in WordPress options. The scanner does not retain cookie values.

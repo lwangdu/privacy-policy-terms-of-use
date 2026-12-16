@@ -55,6 +55,7 @@ final class PPTU_Plugin {
 	public function run() {
 		PPTU_Activator::maybe_upgrade_settings();
 
+		PPTU_Rights::register_hooks();
 		$registry = new PPTU_Registry();
 		$registry->register_hooks();
 		$this->frontend->register_hooks();

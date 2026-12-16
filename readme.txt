@@ -4,7 +4,7 @@ Tags: privacy policy, terms of use, cookie consent, accessibility
 Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.2.0
+Stable tag: 1.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -28,7 +28,17 @@ Starter policies are not legal advice. Review them for your site, services, audi
 6. Run the scanner and review every suggested cookie and category.
 7. Optionally add the Cookie policy block or `[pptu_cookie_policy]` to a policy page.
 
+8. To receive access and deletion requests, add [pptu_privacy_request] to a reviewed page, publish it and select it under Policy pages. Exclude it from full-page caching. Test mail delivery and handle confirmed requests in Tools.
+
 == Frequently Asked Questions ==
+
+= What do the California controls cover? =
+
+Either restriction disables all optional content managed by the plugin in this browser. Connect your other systems and vendors separately. Configure caches to respect Vary: Sec-GPC.
+
+= What is stored for privacy requests? =
+
+WordPress stores the email address, request type and processing status separately from cookie choices. The plugin uses a temporary counter keyed by a hash of the network address for 15 minutes. Review request retention in WordPress and any mail service.
 
 = Does this plugin make my site legally compliant? =
 
@@ -51,6 +61,11 @@ In a necessary browser cookie named `pptu_consent`. This version does not create
 No. Policy pages are site content and may contain administrator edits, so uninstall removes plugin settings but retains the pages.
 
 == Changelog ==
+
+= 1.3.0 =
+* Added California privacy choices, Sec-GPC support, and cookie details.
+* Expanded consent checks for known scripts and embeds in filtered content, blocks and widgets.
+* Added a privacy review panel, regional policy guidance and optional WordPress export and erasure requests.
 
 = 1.2.0 =
 

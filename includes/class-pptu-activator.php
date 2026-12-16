@@ -157,6 +157,16 @@ final class PPTU_Activator {
 		return is_wp_error( $page_id ) ? 0 : (int) $page_id;
 	}
 
+	/** Guidance for new drafts and the privacy policy guide. */
+	public static function regional_content() {
+		return '<h2>' . esc_html__( 'European privacy rights', 'privacy-policy-terms-of-use' ) . '</h2><p>' .
+			esc_html__( 'Identify the controller, representative and data protection contact where applicable. For each purpose, list the data, source, lawful basis, legitimate interests, recipients, international transfers and safeguards, and retention period or criteria. Explain required fields, consequences of withholding data and any automated decisions.', 'privacy-policy-terms-of-use' ) . '</p><p>' .
+			esc_html__( 'Explain how to withdraw consent, access, correct, erase, restrict, object, request portability and complain to a supervisory authority. Include contact details and describe how to change cookie choices.', 'privacy-policy-terms-of-use' ) . '</p><h2>' .
+			esc_html__( 'California privacy rights', 'privacy-policy-terms-of-use' ) . '</h2><p>' .
+			esc_html__( 'Add the effective date. Describe categories of personal and sensitive information collected in the past 12 months, sources, purposes, retention by category, disclosures, sales, sharing and recipients. Explain how notices are provided at collection and how minors are protected.', 'privacy-policy-terms-of-use' ) . '</p><p>' .
+			esc_html__( 'Describe how to request access, correction and deletion, opt out of sale or sharing and limit sensitive information use where applicable. Explain Global Privacy Control, browser and account scope, verification, authorized agents, non-discrimination and contact methods.', 'privacy-policy-terms-of-use' ) . '</p>';
+	}
+
 	/**
 	 * Returns editable starter content for the privacy policy.
 	 *
@@ -175,6 +185,7 @@ final class PPTU_Activator {
 				'<!-- wp:paragraph --><p>' . esc_html__( 'We use a necessary cookie to remember your privacy choices. Optional functional, analytics, or marketing technologies are enabled only according to the choices you make in Privacy settings.', 'privacy-policy-terms-of-use' ) . '</p><!-- /wp:paragraph -->',
 				'<!-- wp:heading --><h2 class="wp-block-heading">' . esc_html__( 'Sharing, retention, and your rights', 'privacy-policy-terms-of-use' ) . '</h2><!-- /wp:heading -->',
 				'<!-- wp:paragraph --><p>' . esc_html__( 'Explain who receives personal information, how long it is retained, and how visitors can request access, correction, or deletion where applicable.', 'privacy-policy-terms-of-use' ) . '</p><!-- /wp:paragraph -->',
+				self::regional_content(),
 				'<!-- wp:heading --><h2 class="wp-block-heading">' . esc_html__( 'Contact', 'privacy-policy-terms-of-use' ) . '</h2><!-- /wp:heading -->',
 				'<!-- wp:paragraph --><p>' . esc_html__( 'For privacy questions, contact [name or role] at [email or postal address].', 'privacy-policy-terms-of-use' ) . '</p><!-- /wp:paragraph -->',
 			)

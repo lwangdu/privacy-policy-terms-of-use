@@ -17,7 +17,9 @@
 		return;
 	}
 
-	const gpc = config.respectGpc && true === navigator.globalPrivacyControl;
+	const gpc = config.respectGpc && ( Boolean( config.serverGpc ) || true === navigator.globalPrivacyControl );
+	const sale = form.elements.namedItem( 'sale' );
+	const sensitive = form.elements.namedItem( 'sensitive' );
 	const pending = new Map();
 	let active;
 
@@ -39,13 +41,20 @@
 
 			if (
 				! consent ||
-				String( consent.policy ) !== String( config.policy ) ||
+				( consent.policy !== String( config.policy ) && ! consent.sale && ! consent.sensitive && ! consent.gpc ) ||
+				! Number.isFinite( Date.parse( consent.created ) ) ||
+				Date.parse( consent.created ) > Date.now() + 60000 ||
+				Date.now() - Date.parse( consent.created ) >= Number( config.maxAge ) * 1000 ||
+				( consent.revision !== config.revision && ! consent.sale && ! consent.sensitive && ! consent.gpc ) ||
 				! consent.categories ||
 				! categories.every( key => typeof consent.categories[ key ] === 'boolean' )
 			) {
 				return null;
 			}
 
+			if ( consent.sale || consent.sensitive || consent.gpc ) {
+				consent.categories = allOptional( false );
+			}
 			return consent;
 		} catch ( error ) {
 			return null;
@@ -79,12 +88,21 @@
 		}, {} );
 	}
 
+	function restrictions() {
+		return {
+			sale: sale && ! gpc ? sale.checked : Boolean( active?.sale ),
+			sensitive: sensitive ? sensitive.checked : Boolean( active?.sensitive ),
+		};
+	}
+
 	function updateForm( consent ) {
+		const flags = restrictions();
+		const restricted = gpc || flags.sale || flags.sensitive;
 		categories.forEach( ( category ) => {
 			const field = form.elements.namedItem( category );
 			if ( field ) {
-				field.disabled = gpc;
-				field.checked = ! gpc && Boolean(
+				field.disabled = restricted;
+				field.checked = ! restricted && Boolean(
 					consent && consent.categories[ category ]
 				);
 			}
@@ -99,7 +117,9 @@
 
 				if (
 					template.dataset.pptuActivated ||
-					! categories.includes( category ) || consent.categories[ category ] !== true
+					! ( template.dataset.pptuRequired || category ).split( ',' ).every(
+						key => categories.includes( key ) && consent.categories[ key ] === true
+					)
 				) {
 					return;
 				}
@@ -108,7 +128,7 @@
 				const group = template.dataset.pptuGroup || category;
 				const ready = pending.get( group ) || Promise.resolve();
 				pending.set( group, ready.then( () => {
-					if ( ! active.categories[ category ] ) {
+					if ( ! ( template.dataset.pptuRequired || category ).split( ',' ).every( key => active.categories[ key ] === true ) ) {
 						return;
 					}
 					const script = document.createElement( 'script' );
@@ -173,10 +193,10 @@
 		);
 	}
 
-	function clearRevokedCookies( previous, choices ) {
+	function clearRevokedCookies( choices ) {
 		const names = document.cookie.split( ';' ).map( part => part.trim().split( '=' )[ 0 ] );
 		for ( const rule of config.cleanup || [] ) {
-			if ( ! previous.categories[ rule.category ] || choices[ rule.category ] ) {
+			if ( choices[ rule.category ] ) {
 				continue;
 			}
 			const domain = rule.domain.replace( /^\./, '' ).toLowerCase();
@@ -201,13 +221,20 @@
 		}
 	}
 
-	function saveChoices( choices, initial = false ) {
+	function saveChoices( choices, initial = false, source = 'preferences' ) {
 		const previous = active;
-		if ( gpc ) {
+		const flags = initial || ( source === 'reject' && ! dialog.open ) ?
+			{ sale: Boolean( previous?.sale ), sensitive: Boolean( previous?.sensitive ) } : restrictions();
+		if ( gpc || flags.sale || flags.sensitive ) {
 			choices = allOptional( false );
 		}
 		const consent = {
 			policy: String( config.policy ),
+			version: config.version,
+			revision: config.revision,
+			source: initial ? 'gpc' : source,
+			gpc: Boolean( gpc ),
+			...flags,
 			created: new Date().toISOString(),
 			categories: choices,
 		};
@@ -226,19 +253,22 @@
 			new CustomEvent( 'pptu:consent', { detail: consent } )
 		);
 
-		if ( hasRevokedChoice( previous, choices ) ) {
-			clearRevokedCookies( previous, choices );
-			if ( ! initial ) {
-				window.location.reload();
-				return;
-			}
+		clearRevokedCookies( choices );
+		if ( ! initial && hasRevokedChoice( previous, choices ) ) {
+			window.location.reload();
+			return;
 		}
 
 		activateOptionalContent( consent );
 	}
 
 	function openDialog() {
-		updateForm( getCookie() );
+		if ( sale ) {
+			sale.disabled = Boolean( gpc );
+			sale.checked = Boolean( gpc || active?.sale );
+			sensitive.checked = Boolean( active?.sensitive );
+		}
+		updateForm( active );
 		if ( 'function' === typeof dialog.showModal ) {
 			dialog.showModal();
 		} else {
@@ -254,6 +284,12 @@
 		}
 	}
 
+	form.addEventListener( 'change', event => {
+		if ( event.target === sale || event.target === sensitive ) {
+			updateForm( { categories: formChoices() } );
+		}
+	} );
+
 	document.addEventListener( 'click', ( event ) => {
 		const button = event.target.closest( '[data-pptu-action]' );
 
@@ -262,11 +298,15 @@
 		}
 
 		switch ( button.dataset.pptuAction ) {
+			case 'privacy':
+				openDialog();
+				sale?.focus();
+				break;
 			case 'accept':
-				saveChoices( allOptional( true ) );
+				saveChoices( allOptional( true ), false, 'accept' );
 				break;
 			case 'reject':
-				saveChoices( allOptional( false ) );
+				saveChoices( allOptional( false ), false, 'reject' );
 				break;
 			case 'manage':
 				openDialog();
@@ -295,15 +335,19 @@
 	} );
 
 	active = getCookie();
+	if ( ! active ) {
+		clearRevokedCookies( allOptional( false ) );
+	}
 	if ( gpc ) {
 		document.getElementById( 'pptu-gpc' ).hidden = false;
-		if ( ! active || categories.some( key => active.categories[ key ] ) ) {
+		if ( ! active || ! active.gpc || categories.some( key => active.categories[ key ] ) ) {
 			saveChoices( allOptional( false ), true );
 			return;
 		}
 	}
 
 	if ( active ) {
+		clearRevokedCookies( active.categories );
 		reopen.hidden = false;
 		activateOptionalContent( active );
 	} else {

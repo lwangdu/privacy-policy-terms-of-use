@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Privacy Policy & Terms of Use
  * Description:       Adds editable policy-page starters and a compact, accessible consent banner with optional-cookie preferences.
- * Version:           1.2.0
+ * Version:           1.3.0
  * Requires at least: 6.5
  * Requires PHP:      7.4
  * Author:            Lobsang Wangdu
@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'PPTU_VERSION', '1.2.0' );
+define( 'PPTU_VERSION', '1.3.0' );
 define( 'PPTU_SETTINGS_VERSION', 2 );
 define( 'PPTU_FILE', __FILE__ );
 define( 'PPTU_PATH', plugin_dir_path( __FILE__ ) );
@@ -29,6 +29,7 @@ require_once PPTU_PATH . 'includes/class-pptu-registry.php';
 require_once PPTU_PATH . 'includes/class-pptu-scanner.php';
 require_once PPTU_PATH . 'includes/class-pptu-admin.php';
 require_once PPTU_PATH . 'includes/class-pptu-frontend.php';
+require_once PPTU_PATH . 'includes/class-pptu-rights.php';
 require_once PPTU_PATH . 'includes/class-pptu-plugin.php';
 
 register_activation_hook( __FILE__, array( 'PPTU_Activator', 'activate' ) );

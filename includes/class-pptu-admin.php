@@ -92,6 +92,7 @@ final class PPTU_Admin {
 			'pptu-settings'
 		);
 
+		add_settings_field( 'pptu_rights_page', __( 'Privacy request page', 'privacy-policy-terms-of-use' ), array( $this, 'render_rights' ), 'pptu-settings', 'pptu_pages_section' );
 		add_settings_field( 'pptu_privacy_page', __( 'Privacy Policy page', 'privacy-policy-terms-of-use' ), array( $this, 'render_privacy_page_field' ), 'pptu-settings', 'pptu_pages_section' );
 		add_settings_field( 'pptu_terms_page', __( 'Terms of Use page', 'privacy-policy-terms-of-use' ), array( $this, 'render_terms_page_field' ), 'pptu-settings', 'pptu_pages_section' );
 
@@ -161,6 +162,8 @@ final class PPTU_Admin {
 			'enabled'          => empty( $input['enabled'] ) ? 0 : 1,
 			'auto_blocking'    => empty( $input['auto_blocking'] ) ? 0 : 1,
 			'block_embeds'     => empty( $input['block_embeds'] ) ? 0 : 1,
+			'california'       => empty( $input['california'] ) ? 0 : 1,
+			'rights_page_id'   => $this->sanitize_page_id( $input['rights_page_id'] ?? 0 ),
 			'respect_gpc'      => empty( $input['respect_gpc'] ) ? 0 : 1,
 			'privacy_page_id'  => $privacy,
 			'terms_page_id'    => $this->sanitize_page_id( $input['terms_page_id'] ?? 0 ),
@@ -296,6 +299,7 @@ final class PPTU_Admin {
 		<div class="wrap pptu-dashboard">
 			<h1><?php esc_html_e( 'Privacy Policy & Terms of Use', 'privacy-policy-terms-of-use' ); ?></h1>
 			<p><?php esc_html_e( 'Review and publish the starter pages before linking them publicly. The templates are not legal advice.', 'privacy-policy-terms-of-use' ); ?></p>
+			<?php $this->review_panel(); ?>
 			<nav class="nav-tab-wrapper" hidden aria-label="<?php esc_attr_e( 'Privacy settings', 'privacy-policy-terms-of-use' ); ?>"></nav>
 			<form action="options.php" method="post" id="pptu-options">
 				<?php
@@ -323,6 +327,70 @@ final class PPTU_Admin {
 				?>
 			</form>
 			<?php PPTU_Scanner::render_panel(); ?>
+		</div>
+		<?php
+	}
+
+	/** Link a reviewed page to the preference dialog. */
+	public function render_rights() {
+		$this->render_page_dropdown( 'rights_page_id' );
+		echo '<p>' . esc_html__( 'Place [pptu_privacy_request] on the selected page. Exclude it from page caching and test outgoing email.', 'privacy-policy-terms-of-use' ) . '</p>';
+	}
+
+	/** Show review tasks without inferring legal compliance. */
+	private function review_panel() {
+		$s        = PPTU_Frontend::get_settings();
+		$scan     = get_option( 'pptu_scan_results', array() );
+		$warnings = array();
+		foreach ( array(
+			'privacy_page_id' => __( 'Publish a reviewed privacy notice and select it under Policy pages.', 'privacy-policy-terms-of-use' ),
+			'terms_page_id'   => __( 'The terms page is missing or unpublished.', 'privacy-policy-terms-of-use' ),
+			'rights_page_id'  => __( 'Select a published page for privacy requests.', 'privacy-policy-terms-of-use' ),
+		) as $key => $message ) {
+			if ( ! $s[ $key ] || 'publish' !== get_post_status( $s[ $key ] ) || post_password_required( $s[ $key ] ) ) {
+				$warnings[] = $message;
+			}
+		}
+		foreach ( array(
+			'enabled'       => __( 'The consent banner is off.', 'privacy-policy-terms-of-use' ),
+			'auto_blocking' => __( 'Script blocking is off.', 'privacy-policy-terms-of-use' ),
+			'block_embeds'  => __( 'Embed blocking is off.', 'privacy-policy-terms-of-use' ),
+			'respect_gpc'   => __( 'Global Privacy Control handling is off.', 'privacy-policy-terms-of-use' ),
+			'california'    => __( 'California controls are hidden.', 'privacy-policy-terms-of-use' ),
+		) as $key => $message ) {
+			if ( empty( $s[ $key ] ) ) {
+				$warnings[] = $message;
+			}
+		}
+		if ( empty( $scan['last_run'] ) || $scan['last_run'] < current_datetime()->modify( '-30 days' )->format( 'Y-m-d H:i:s' ) || ! empty( $scan['failures'] ) ) {
+			$warnings[] = __( 'Run a new scan. The last scan is missing, incomplete or over 30 days old.', 'privacy-policy-terms-of-use' );
+		}
+		foreach ( array_keys( $scan['services'] ?? array() ) as $id ) {
+			if ( empty( $s['services'][ $id ]['enabled'] ) ) {
+				$warnings[] = sprintf( /* translators: %s: service ID. */ __( 'Review disabled blocking for %s.', 'privacy-policy-terms-of-use' ), $id );
+			}
+		}
+		if ( in_array( 'unclassified', wp_list_pluck( PPTU_Registry::get_items(), 'category' ), true ) ) {
+			$warnings[] = __( 'Review unclassified cookies in Cookie inventory.', 'privacy-policy-terms-of-use' );
+		}
+		?>
+		<div class="card pptu-review">
+			<h2><?php esc_html_e( 'Privacy review', 'privacy-policy-terms-of-use' ); ?></h2>
+			<ul class="ul-disc">
+				<?php foreach ( $warnings as $warning ) : ?>
+					<li><?php echo esc_html( $warning ); ?></li>
+				<?php endforeach; ?>
+			</ul>
+			<p><?php esc_html_e( 'Check actual network traffic and vendor opt-outs separately. Process confirmed requests in WordPress Tools.', 'privacy-policy-terms-of-use' ); ?></p>
+			<?php if ( current_user_can( 'export_others_personal_data' ) ) : ?>
+				<a class="button" href="<?php echo esc_url( admin_url( 'export-personal-data.php' ) ); ?>"><?php esc_html_e( 'Export Personal Data', 'privacy-policy-terms-of-use' ); ?></a>
+			<?php endif; ?>
+			<?php if ( current_user_can( 'erase_others_personal_data' ) ) : ?>
+				<a class="button" href="<?php echo esc_url( admin_url( 'erase-personal-data.php' ) ); ?>"><?php esc_html_e( 'Erase Personal Data', 'privacy-policy-terms-of-use' ); ?></a>
+			<?php endif; ?>
+			<details><summary><?php esc_html_e( 'Editable policy starters to copy into a draft', 'privacy-policy-terms-of-use' ); ?></summary>
+				<?php echo wp_kses_post( PPTU_Activator::regional_content() ); ?>
+			</details>
 		</div>
 		<?php
 	}
@@ -417,6 +485,7 @@ final class PPTU_Admin {
 		<fieldset>
 			<label><input type="checkbox" name="pptu_settings[auto_blocking]" value="1" <?php checked( $settings['auto_blocking'], 1 ); ?>> <?php esc_html_e( 'Automatically gate known external WordPress scripts.', 'privacy-policy-terms-of-use' ); ?></label><br>
 			<label><input type="checkbox" name="pptu_settings[block_embeds]" value="1" <?php checked( $settings['block_embeds'], 1 ); ?>> <?php esc_html_e( 'Replace known third-party iframes in post content with local placeholders.', 'privacy-policy-terms-of-use' ); ?></label><br>
+			<label><input type="checkbox" name="pptu_settings[california]" value="1" <?php checked( $settings['california'], 1 ); ?>> <?php esc_html_e( 'Show California sale, sharing and sensitive information choices for this browser.', 'privacy-policy-terms-of-use' ); ?></label><br>
 			<label><input type="checkbox" name="pptu_settings[respect_gpc]" value="1" <?php checked( $settings['respect_gpc'], 1 ); ?>> <?php esc_html_e( 'Treat a browser Global Privacy Control signal as rejection of optional categories.', 'privacy-policy-terms-of-use' ); ?></label>
 		</fieldset>
 		<p class="description"><?php esc_html_e( 'Automatic blocking is signature-based. Test every tracking and embed integration on the public site.', 'privacy-policy-terms-of-use' ); ?></p>
@@ -690,7 +759,7 @@ final class PPTU_Admin {
 
 		wp_add_privacy_policy_content(
 			__( 'Privacy Policy & Terms of Use', 'privacy-policy-terms-of-use' ),
-			wp_kses_post( $content )
+			wp_kses_post( $content . PPTU_Activator::regional_content() )
 		);
 	}
 

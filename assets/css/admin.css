@@ -124,3 +124,19 @@
 	display: block;
 	width: auto;
 }
+
+.pptu-dashboard .pptu-review {
+	max-width: none;
+	margin-block: 1rem;
+}
+
+.pptu-review ul {
+	list-style: disc;
+	padding-inline-start: 1.5rem;
+}
+
+.pptu-review summary {
+	cursor: pointer;
+	font-weight: 600;
+	padding-block: 0.75rem;
+}

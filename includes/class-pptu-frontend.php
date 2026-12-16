@@ -32,9 +32,11 @@ final class PPTU_Frontend {
 			'auto_blocking'    => 0,
 			'block_embeds'     => 0,
 			'respect_gpc'      => 1,
+			'california'       => 1,
+			'rights_page_id'   => 0,
 			'privacy_page_id'  => 0,
 			'terms_page_id'    => 0,
-			'message'          => __( 'We use necessary cookies to operate this website. With your permission, we also use optional cookies to understand how the site is used.', 'privacy-policy-terms-of-use' ),
+			'message'          => __( 'We use a necessary cookie to remember your choices. You can allow optional features, analytics and marketing separately. Review cookie details before choosing.', 'privacy-policy-terms-of-use' ),
 			'policy_version'   => '1',
 			'consent_duration' => 180,
 			'banner_layout'    => 'bar',
@@ -72,7 +74,48 @@ final class PPTU_Frontend {
 		add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_assets' ) );
 		add_action( 'wp_footer', array( $this, 'render_interface' ) );
 		add_filter( 'script_loader_tag', array( $this, 'defer_consent_script' ), 10, 3 );
-		add_filter( 'the_content', array( $this, 'defer_known_embeds' ), 20 );
+		foreach ( array( 'the_content', 'widget_text_content', 'widget_block_content', 'render_block' ) as $hook ) {
+			add_filter( $hook, array( $this, 'defer_known_embeds' ), 99 );
+		}
+		add_action( 'init', array( $this, 'validate_request_consent' ), 1 );
+		add_action( 'send_headers', array( $this, 'signal_headers' ) );
+	}
+
+	/** Detect the request header independently of JavaScript support. */
+	public static function gpc_active() {
+		return ! empty( self::get_settings()['respect_gpc'] ) && isset( $_SERVER['HTTP_SEC_GPC'] ) && '1' === $_SERVER['HTTP_SEC_GPC'];
+	}
+
+	/** Keep stale grants out of integrations reading the cookie during this request. */
+	public function validate_request_consent() {
+		if ( ! isset( $_COOKIE['pptu_consent'] ) ) {
+			return;
+		}
+
+		$raw      = is_string( $_COOKIE['pptu_consent'] ) ? sanitize_text_field( wp_unslash( $_COOKIE['pptu_consent'] ) ) : '';
+		$choice   = json_decode( $raw, true );
+		$settings = self::get_settings();
+		$created  = isset( $choice['created'] ) && is_string( $choice['created'] ) ? strtotime( $choice['created'] ) : false;
+		if ( empty( $settings['enabled'] ) || self::gpc_active() || ! $created || $created > time() + MINUTE_IN_SECONDS ||
+			$created <= time() - DAY_IN_SECONDS * absint( $settings['consent_duration'] ) ||
+			! empty( $choice['sale'] ) || ! empty( $choice['sensitive'] ) || ! empty( $choice['gpc'] ) ||
+			( $choice['policy'] ?? null ) !== (string) $settings['policy_version'] ||
+			( $choice['revision'] ?? null ) !== self::notice_revision( $settings ) ) {
+			unset( $_COOKIE['pptu_consent'] );
+		}
+	}
+
+	/** Prevent reuse of a signal-specific response across visitors. */
+	public function signal_headers() {
+		if ( self::gpc_active() ) {
+			do_action( 'pptu_gpc_opt_out' );
+		}
+		if ( ! headers_sent() && ! empty( self::get_settings()['respect_gpc'] ) ) {
+			header( 'Vary: Sec-GPC', false );
+			if ( self::gpc_active() ) {
+				nocache_headers();
+			}
+		}
 	}
 
 	/**
@@ -121,7 +164,7 @@ final class PPTU_Frontend {
 				$this->contrast_text_color( $settings['background_color'] )
 			)
 		);
-		wp_enqueue_script( 'pptu-consent', PPTU_URL . 'assets/js/consent.js', array(), PPTU_VERSION, true );
+		wp_enqueue_script( 'pptu-consent', PPTU_URL . 'assets/js/consent.js', array(), PPTU_VERSION . '-2', true );
 		$cookie_path = wp_parse_url( home_url( '/' ), PHP_URL_PATH );
 
 		wp_localize_script(
@@ -141,6 +184,9 @@ final class PPTU_Frontend {
 						)
 					)
 				),
+				'serverGpc'  => self::gpc_active(),
+				'version'    => PPTU_VERSION,
+				'revision'   => self::notice_revision( $settings ),
 				'cookieName' => 'pptu_consent',
 				'cookiePath' => $cookie_path ? $cookie_path : '/',
 				'maxAge'     => DAY_IN_SECONDS * absint( $settings['consent_duration'] ),
@@ -208,16 +254,45 @@ final class PPTU_Frontend {
 	 * @return string
 	 */
 	public function defer_known_embeds( $content ) {
+		if ( false === stripos( $content, '<iframe' ) && false === stripos( $content, '<script' ) ) {
+			return $content;
+		}
 		$settings = self::get_settings();
 
-		if ( is_admin() || wp_is_json_request() || is_feed() || empty( $settings['enabled'] ) || empty( $settings['block_embeds'] ) || false === stripos( $content, '<iframe' ) ) {
+		if ( is_admin() || wp_is_json_request() || is_feed() || empty( $settings['enabled'] ) || ( empty( $settings['block_embeds'] ) && empty( $settings['auto_blocking'] ) ) ) {
 			return $content;
 		}
 
 		$definitions = PPTU_Services::definitions();
 		$processor   = new WP_HTML_Tag_Processor( $content );
 
-		while ( $processor->next_tag( 'IFRAME' ) ) {
+		while ( $processor->next_tag() ) {
+			$tag = $processor->get_tag();
+			if ( 'SCRIPT' === $tag && ! empty( $settings['auto_blocking'] ) ) {
+				$type = strtolower( (string) $processor->get_attribute( 'type' ) );
+				if ( ! in_array( $type, array( '', 'text/javascript', 'application/javascript', 'module' ), true ) ) {
+					continue;
+				}
+				$source   = $processor->get_attribute( 'src' );
+				$matches  = is_string( $source ) ? array( PPTU_Services::detect_script( '', $source ) ) : PPTU_Services::detect_inline_services( $processor->get_modifiable_text() );
+				$required = array();
+				foreach ( $matches as $match ) {
+					if ( ! empty( $settings['services'][ $match ]['enabled'] ) ) {
+						$required[] = $settings['services'][ $match ]['category'];
+					}
+				}
+				if ( $required ) {
+					$processor->set_attribute( 'type', 'text/plain' );
+					$processor->set_attribute( 'data-pptu-category', $required[0] );
+					$processor->set_attribute( 'data-pptu-required', implode( ',', array_unique( $required ) ) );
+					$processor->set_attribute( 'data-pptu-original-type', $type );
+					$processor->set_attribute( 'data-pptu-group', 'pptu-content' );
+				}
+				continue;
+			}
+			if ( 'IFRAME' !== $tag || empty( $settings['block_embeds'] ) ) {
+				continue;
+			}
 			$src = $processor->get_attribute( 'src' );
 
 			if ( ! is_string( $src ) || '' !== (string) $processor->get_attribute( 'data-pptu-src' ) ) {
@@ -249,6 +324,45 @@ final class PPTU_Frontend {
 		return $processor->get_updated_html();
 	}
 
+	/** Identify the configured notice without storing a visitor identifier. */
+	private static function notice_revision( $settings ) {
+		return hash( 'sha256', wp_json_encode( array( $settings, PPTU_Registry::get_items(), determine_locale(), PPTU_VERSION ) ) );
+	}
+
+	/** Display documented providers and durations before consent. */
+	private function disclosure( $settings ) {
+		$items  = PPTU_Registry::get_items();
+		$labels = array(
+			'necessary'    => __( 'Necessary', 'privacy-policy-terms-of-use' ),
+			'functional'   => __( 'Functional', 'privacy-policy-terms-of-use' ),
+			'analytics'    => __( 'Analytics', 'privacy-policy-terms-of-use' ),
+			'marketing'    => __( 'Marketing', 'privacy-policy-terms-of-use' ),
+			'unclassified' => __( 'Unclassified', 'privacy-policy-terms-of-use' ),
+		);
+		?>
+		<details class="pptu-details">
+			<summary><?php esc_html_e( 'Cookie names, providers and durations', 'privacy-policy-terms-of-use' ); ?></summary>
+			<dl>
+				<dt>pptu_consent · <?php echo esc_html( $labels['necessary'] ); ?></dt>
+				<dd><?php echo esc_html( sprintf( /* translators: %d: days. */ __( 'This site remembers your choices, notice revision and decision time for %d days.', 'privacy-policy-terms-of-use' ), $settings['consent_duration'] ) ); ?></dd>
+				<?php foreach ( $items as $item ) : ?>
+					<?php
+					if ( 'pptu_consent' === $item['name'] ) {
+						continue;
+					}
+					?>
+					<dt><?php echo esc_html( $item['name'] . ' · ' . $labels[ $item['category'] ] ); ?></dt>
+					<dd><?php echo esc_html( implode( ' · ', array_filter( array( $item['service'], $item['domain'], $item['purpose'], $item['duration'] ) ) ) ); ?>
+					<?php
+					if ( $item['privacy_url'] ) :
+						?>
+						<a href="<?php echo esc_url( $item['privacy_url'] ); ?>"><?php esc_html_e( 'Provider privacy policy', 'privacy-policy-terms-of-use' ); ?></a><?php endif; ?></dd>
+				<?php endforeach; ?>
+			</dl>
+		</details>
+		<?php
+	}
+
 	/**
 	 * Renders the compact banner, preference dialog, and reopen control.
 	 *
@@ -275,6 +389,9 @@ final class PPTU_Frontend {
 				<strong><?php esc_html_e( 'Your privacy choices', 'privacy-policy-terms-of-use' ); ?></strong>
 				<p class="pptu-banner__message"><?php echo esc_html( $settings['message'] ); ?></p>
 				<div class="pptu-banner__links">
+					<?php if ( ! empty( $settings['california'] ) ) : ?>
+						<button type="button" class="pptu-link-button" data-pptu-action="privacy"><?php esc_html_e( 'Your Privacy Choices', 'privacy-policy-terms-of-use' ); ?></button>
+					<?php endif; ?>
 					<?php if ( $privacy_url ) : ?>
 						<a href="<?php echo esc_url( $privacy_url ); ?>"><?php esc_html_e( 'Privacy Policy', 'privacy-policy-terms-of-use' ); ?></a>
 					<?php endif; ?>
@@ -290,7 +407,7 @@ final class PPTU_Frontend {
 			</div>
 		</section>
 
-		<button id="pptu-reopen" class="pptu-reopen" type="button" data-pptu-action="manage" data-nosnippet hidden><?php esc_html_e( 'Privacy settings', 'privacy-policy-terms-of-use' ); ?></button>
+		<button id="pptu-reopen" class="pptu-reopen" type="button" data-pptu-action="manage" data-nosnippet hidden><?php echo ! empty( $settings['california'] ) ? esc_html__( 'Your Privacy Choices', 'privacy-policy-terms-of-use' ) : esc_html__( 'Privacy settings', 'privacy-policy-terms-of-use' ); ?></button>
 
 		<dialog id="pptu-dialog" class="pptu-dialog" aria-labelledby="pptu-dialog-title" data-nosnippet>
 			<form id="pptu-preferences-form" method="dialog">
@@ -306,6 +423,20 @@ final class PPTU_Frontend {
 				<?php $this->render_preference( 'functional', __( 'Functional', 'privacy-policy-terms-of-use' ), __( 'Remembers optional settings or enables enhanced features.', 'privacy-policy-terms-of-use' ) ); ?>
 				<?php $this->render_preference( 'analytics', __( 'Analytics', 'privacy-policy-terms-of-use' ), __( 'Helps measure how visitors use the site.', 'privacy-policy-terms-of-use' ) ); ?>
 				<?php $this->render_preference( 'marketing', __( 'Marketing', 'privacy-policy-terms-of-use' ), __( 'Supports advertising or cross-site measurement.', 'privacy-policy-terms-of-use' ) ); ?>
+				<?php $this->disclosure( $settings ); ?>
+				<?php if ( ! empty( $settings['california'] ) ) : ?>
+					<fieldset id="pptu-california">
+						<legend><?php esc_html_e( 'California privacy choices', 'privacy-policy-terms-of-use' ); ?></legend>
+						<p><?php esc_html_e( 'Either restriction turns off all optional content managed by this plugin in this browser. Save your choices below. For other systems, contact the site operator.', 'privacy-policy-terms-of-use' ); ?></p>
+						<label><input type="checkbox" name="sale"> <?php esc_html_e( 'Do Not Sell or Share My Personal Information', 'privacy-policy-terms-of-use' ); ?></label>
+						<label><input type="checkbox" name="sensitive"> <?php esc_html_e( 'Limit the Use of My Sensitive Personal Information', 'privacy-policy-terms-of-use' ); ?></label>
+					</fieldset>
+				<?php endif; ?>
+				<?php $rights = $this->published_page_url( $settings['rights_page_id'] ); ?>
+				<?php
+				if ( $rights ) :
+					?>
+					<p><a href="<?php echo esc_url( $rights ); ?>"><?php esc_html_e( 'Request access or deletion', 'privacy-policy-terms-of-use' ); ?></a></p><?php endif; ?>
 				<p id="pptu-gpc" hidden><?php esc_html_e( 'Global Privacy Control is on. Optional cookies are turned off.', 'privacy-policy-terms-of-use' ); ?></p>
 				<div class="pptu-dialog__actions">
 					<button type="submit" class="pptu-button pptu-button--primary" data-pptu-action="save"><?php echo esc_html( $settings['save_label'] ); ?></button>
@@ -343,7 +474,7 @@ final class PPTU_Frontend {
 	private function published_page_url( $page_id ) {
 		$page_id = absint( $page_id );
 
-		if ( ! $page_id || 'publish' !== get_post_status( $page_id ) || 'page' !== get_post_type( $page_id ) ) {
+		if ( ! $page_id || post_password_required( $page_id ) || 'publish' !== get_post_status( $page_id ) || 'page' !== get_post_type( $page_id ) ) {
 			return '';
 		}
 
